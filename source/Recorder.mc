@@ -4,6 +4,7 @@ import Toybox.Application;
 import Toybox.Attention;
 import Toybox.FitContributor;
 import Toybox.Lang;
+import Toybox.Math;
 import Toybox.Position;
 import Toybox.Sensor;
 import Toybox.System;
@@ -30,7 +31,7 @@ var gRecorder as Recorder? = null;
 class Recorder {
     var kind as Number;
     var state as Number = ST_READY;
-    var jumps as Array<Array<Number>> = []; // [altura dm, aire ds, distancia m, vel. despegue (m/s)*10]
+    var jumps as Array<Array<Number>> = []; // [altura dm, aire ds, distancia m, vel. despegue (m/s)*10, x m, y m]
     var lastH as Float = 0.0;
     var lastAir as Float = 0.0;
     var lastFromBaro as Boolean = false;
@@ -47,6 +48,8 @@ class Recorder {
     var maxSpeed as Float = 0.0;  // m/s
     var gpsOk as Boolean = false;
     var tick as Number = 0;       // 4 ticks = 1 s
+    var track as Track = new Track();
+    var saved as Dictionary? = null;  // resumen guardado (para la pantalla final)
 
     private var _session as ActivityRecording.Session? = null;
     private var _detector as JumpDetector;
@@ -55,6 +58,7 @@ class Recorder {
     private var _rate as Number = 25;
     private var _spT as Array<Number> = [];   // historial de velocidad (20 s)
     private var _spV as Array<Float> = [];
+    private var _pos as Position.Info? = null;
     private var _fJumpRec as FitContributor.Field? = null;
     private var _fJumpLap as FitContributor.Field? = null;
     private var _fAirLap as FitContributor.Field? = null;
@@ -78,6 +82,7 @@ class Recorder {
 
     function onPosition(info as Position.Info) as Void {
         gpsOk = info.accuracy != null && info.accuracy >= Position.QUALITY_USABLE;
+        _pos = info;
     }
 
     function start() as Void {
@@ -133,9 +138,20 @@ class Recorder {
     function save() as Void {
         pause();
         if (_session != null) {
+            // resumen ANTES de cerrar la sesión (luego los datos de actividad se reinician)
+            track.endRun();
+            saved = summary();
             (_session as ActivityRecording.Session).save();
             Cfg.setPb(kind, "v", (maxSpeed * 10).toNumber());
-            History.store({
+            History.store(saved as Dictionary);
+        }
+        finish(ST_SAVED);
+    }
+
+    // Resumen de la sesión (se guarda en el historial)
+    function summary() as Dictionary {
+        var t = track;
+        return {
                 "k" => kind,
                 "t" => _startEpoch,
                 "d" => timerSec(),
@@ -147,10 +163,15 @@ class Recorder {
                 "km" => (distanceM() / 100).toNumber(),
                 "dx" => maxDist,
                 "hr" => maxHr(),
-                "j" => jumps.size() > 120 ? jumps.slice(-120, null) : jumps
-            });
-        }
-        finish(ST_SAVED);
+                "j" => jumps.size() > 120 ? jumps.slice(-120, null) : jumps,
+                "tr" => t.compact(200),
+                "rn" => t.runs,
+                "rl" => t.longestRun,
+                "rs" => t.longestRunSec,
+                "mf" => t.maxFromStart,
+                "sn" => t.started ? Draw.place(t.lat0, t.lon0) : "--",
+                "en" => t.started ? Draw.place(t.latEnd, t.lonEnd) : "--"
+        };
     }
 
     function discard() as Void {
@@ -200,6 +221,13 @@ class Recorder {
                 if (state == ST_REC && speed > maxSpeed && speed < 40.0) { maxSpeed = speed; }
             }
             hr = (info != null && info.currentHeartRate != null) ? info.currentHeartRate as Number : 0;
+            if (state == ST_REC && gpsOk && _pos != null && (_pos as Position.Info).position != null) {
+                var pi = _pos as Position.Info;
+                var ll = (pi.position as Position.Location).toDegrees();
+                var hd = pi.heading != null ? Math.toDegrees(pi.heading as Float).toFloat() : 0.0;
+                if (hd < 0) { hd += 360.0; }
+                track.add(ll[0].toFloat(), ll[1].toFloat(), speed, hd);
+            }
             if (state == ST_REC) {
                 _spT.add(System.getTimer()); _spV.add(speed);
                 if (_spT.size() > 20) { _spT = _spT.slice(1, null); _spV = _spV.slice(1, null); }
@@ -226,7 +254,7 @@ class Recorder {
 
         lastH = h; lastAir = air; lastFromBaro = fromBaro;
         lastDist = dist; lastTakeoff = vTake;
-        jumps.add([(h * 10).toNumber(), (air * 10).toNumber(), dist, (vTake * 10).toNumber()]);
+        jumps.add([(h * 10).toNumber(), (air * 10).toNumber(), dist, (vTake * 10).toNumber(), track.curX, track.curY]);
         if (h > maxH) { maxH = h; }
         if (air > maxAir) { maxAir = air; }
         if (dist > maxDist) { maxDist = dist; }

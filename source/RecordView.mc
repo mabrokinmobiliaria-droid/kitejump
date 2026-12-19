@@ -5,7 +5,11 @@ import Toybox.WatchUi;
 // Pantalla de sesión: saltos, último salto, máximo, velocidad y tiempo.
 class RecordView extends WatchUi.View {
     private var _r as Recorder;
-    var page as Number = 0;   // 0 principal · 1 últimos saltos · 2 datos
+    var page as Number = 0;   // en sesión: 0 principal · 1 saltos · 2 datos · 3 mapa | al acabar: 0 resumen · 1 mapa · 2 estadísticas
+
+    function pages() as Number {
+        return (_r.state == ST_SAVED) ? 3 : (_r.state == ST_DISCARDED ? 1 : 4);
+    }
 
     function initialize(r as Recorder) {
         View.initialize();
@@ -28,6 +32,12 @@ class RecordView extends WatchUi.View {
         dc.fillCircle(cx + w * 0.22, h * 0.11, 5);
 
         if (r.state == ST_SAVED || r.state == ST_DISCARDED) {
+            var sv = r.saved;
+            if (page == 1 && sv != null) {
+                Draw.map(dc, sv["tr"] as Array<Number>, sv["j"] as Array, accent, false);
+                return;
+            }
+            if (page == 2 && sv != null) { Draw.stats(dc, sv); return; }
             drawEnd(dc, w, h);
             return;
         }
@@ -51,6 +61,13 @@ class RecordView extends WatchUi.View {
 
         if (page == 1) { drawJumps(dc, w, h); return; }
         if (page == 2) { drawStats(dc, w, h); return; }
+        if (page == 3) {
+            Draw.map(dc, r.track.pts, r.jumps, accent, true);
+            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, h * 0.17, Graphics.FONT_XTINY,
+                (r.distanceM() / 1000.0).format("%.2f") + " km · " + Fmt.spd(r.speed) + " " + Fmt.unitShort(), CV);
+            return;
+        }
 
         // Bloque central: nº saltos | velocidad
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
@@ -140,7 +157,7 @@ class RecordView extends WatchUi.View {
             dc.drawText(cx, h * 0.70, Graphics.FONT_XTINY, "Vel máx " + Fmt.spd(r.maxSpeed) + " " + Fmt.unitShort(), CV);
         }
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.85, Graphics.FONT_XTINY, "BACK: salir", CV);
+        dc.drawText(cx, h * 0.85, Graphics.FONT_XTINY, saved ? "DOWN: mapa · BACK: salir" : "BACK: salir", CV);
     }
 }
 
@@ -156,8 +173,8 @@ class RecordDelegate extends WatchUi.BehaviorDelegate {
     }
 
     // Botones UP / DOWN: cambiar de pantalla
-    function onNextPage() as Boolean { _v.page = (_v.page + 1) % 3; WatchUi.requestUpdate(); return true; }
-    function onPreviousPage() as Boolean { _v.page = (_v.page + 2) % 3; WatchUi.requestUpdate(); return true; }
+    function onNextPage() as Boolean { var n = _v.pages(); _v.page = (_v.page + 1) % n; WatchUi.requestUpdate(); return true; }
+    function onPreviousPage() as Boolean { var n = _v.pages(); _v.page = (_v.page + n - 1) % n; WatchUi.requestUpdate(); return true; }
 
     // Botón START/STOP
     function onSelect() as Boolean {
