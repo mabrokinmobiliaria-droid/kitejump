@@ -16,15 +16,17 @@ class JumpDetector {
     const QUIET_STD = 0.20;      // g: por debajo = vuelo limpio
     const POP_G = 1.6;           // g: tirón de despegue
     const LAND_G = 2.2;          // g: impacto de aterrizaje
-    const POP_MAX_AGE_MS = 1200; // el vuelo limpio debe empezar tras el pop
+    const POP_MAX_AGE_MS = 500;  // el vuelo limpio debe empezar tras el pop
+    const QUIET_HOLD = 8;        // muestras seguidas de vuelo limpio para confirmar
     const LAND_WAIT_MS = 600;    // margen para encontrar el impacto
-    const MIN_AIR_MS = 700;
+    const MIN_AIR_MS = 1000;   // por debajo es indistinguible del chop
     const MAX_AIR_MS = 12000;
     const BARO_LAG_MS = 2500;    // el barómetro va con retraso
     const BARO_SIZE = 120;       // 30 s a 4 Hz
 
     var ballisticK as Float;     // factor de corrección del cálculo balístico
     var speedOk as Boolean = true; // lo actualiza Recorder (GPS > 2 m/s)
+    var sampleMs as Number = 40;   // 1000 / frecuencia del acelerómetro
 
     private var _cb as Method;
     private var _ring as Array<Float>;
@@ -37,6 +39,7 @@ class JumpDetector {
     private var _lastPopT as Number = -100000;
     private var _takeoffT as Number = 0;
     private var _landWaitT as Number = -1;
+    private var _quietN as Number = 0;
     private var _cooldownT as Number = 0;
 
     private var _pendTake as Number = -1;
@@ -58,7 +61,7 @@ class JumpDetector {
 
     function reset() as Void {
         _count = 0; _idx = 0; _sum = 0.0; _sumSq = 0.0;
-        _inAir = false; _landWaitT = -1; _pendTake = -1;
+        _inAir = false; _landWaitT = -1; _pendTake = -1; _quietN = 0;
     }
 
     // Presión en Pa -> altitud en metros
@@ -95,11 +98,14 @@ class JumpDetector {
 
         if (!_inAir) {
             if (t < _cooldownT || !speedOk) { return; }
-            var winMs = WIN * 40;
-            if (sd < QUIET_STD && (t - _lastPopT) < (POP_MAX_AGE_MS + winMs)) {
+            // vuelo limpio sostenido (QUIET_HOLD muestras seguidas) poco después de un pop
+            _quietN = sd < QUIET_STD ? _quietN + 1 : 0;
+            var winMs = (WIN + QUIET_HOLD) * sampleMs;
+            if (_quietN >= QUIET_HOLD && (t - _lastPopT) < (POP_MAX_AGE_MS + winMs)) {
                 _inAir = true;
                 _takeoffT = _lastPopT;
                 _landWaitT = -1;
+                _quietN = 0;
             }
             return;
         }
@@ -108,7 +114,7 @@ class JumpDetector {
         if (t - _takeoffT > MAX_AIR_MS) { _inAir = false; return; }
         if (m > LAND_G) { landed(t); return; }
         if (_landWaitT < 0) {
-            if (sd > QUIET_STD * 1.5) { _landWaitT = t; }
+            if (sd > QUIET_STD * 1.2) { _landWaitT = t; }
         } else if (t - _landWaitT > LAND_WAIT_MS) {
             _inAir = false; // la señal se ensució sin impacto: no era un salto
             _landWaitT = -1;
@@ -120,12 +126,15 @@ class JumpDetector {
         _landWaitT = -1;
         _cooldownT = t + 1000;
         if (t - _takeoffT < MIN_AIR_MS) { return; }
+        // si había uno pendiente cuyo "aterrizaje" era este despegue, se sustituye
         _pendTake = _takeoffT;
         _pendLand = t;
     }
 
     private function checkPending(t as Number) as Void {
         if (_pendTake < 0 || t < _pendLand + BARO_LAG_MS) { return; }
+        // ¿el "aterrizaje" fue el pop de un vuelo en curso? esperar a ver cómo acaba
+        if (_inAir && (_takeoffT - _pendLand).abs() < 300) { return; }
         var take = _pendTake, land = _pendLand;
         _pendTake = -1;
         finalize(take, land);
@@ -157,7 +166,7 @@ class JumpDetector {
             }
         }
         if (h > 35.0) { h = 35.0; }
-        _cb.invoke(h, air.toFloat(), fromBaro);
+        _cb.invoke(h, air.toFloat(), fromBaro, take, land);
     }
 
     private function median(a as Array<Float>) as Float {

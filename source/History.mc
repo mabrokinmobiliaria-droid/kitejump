@@ -116,7 +116,7 @@ class SessionView extends WatchUi.View {
         dc.drawText(cx, h * 0.52, Graphics.FONT_TINY,
             "Aire " + Fmt.dm(_s["ma"] as Number) + " s  ·  " + Fmt.dur(_s["d"] as Number), Graphics.TEXT_JUSTIFY_CENTER);
         dc.drawText(cx, h * 0.63, Graphics.FONT_TINY,
-            "Vel " + Fmt.kn(vm / 10.0) + " / " + Fmt.kn(va / 10.0) + " kn", Graphics.TEXT_JUSTIFY_CENTER);
+            "Vel " + Fmt.spd(vm / 10.0) + " / " + Fmt.spd(va / 10.0) + " " + Fmt.unitShort(), Graphics.TEXT_JUSTIFY_CENTER);
 
         // Top 3 saltos
         var j = _s["j"] as Array<Array<Number>>?;
@@ -134,7 +134,12 @@ class SessionView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, h * 0.74, Graphics.FONT_XTINY,
             (dist / 10.0).format("%.1f") + " km" + (top.length() > 0 ? "  ·  Top " + top : ""), Graphics.TEXT_JUSTIFY_CENTER);
-        dc.drawText(cx, h * 0.86, Graphics.FONT_XTINY, "MENU: borrar", Graphics.TEXT_JUSTIFY_CENTER);
+        var dx = _s["dx"] != null ? _s["dx"] as Number : 0;
+        var hr = _s["hr"] != null ? _s["hr"] as Number : 0;
+        dc.drawText(cx, h * 0.83, Graphics.FONT_XTINY,
+            "Largo " + dx + " m" + (hr > 0 ? "  ·  FC " + hr : ""), Graphics.TEXT_JUSTIFY_CENTER);
+        dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, h * 0.92, Graphics.FONT_XTINY, "MENU: borrar", Graphics.TEXT_JUSTIFY_CENTER);
     }
 }
 
@@ -164,6 +169,10 @@ class DeleteConfirmDelegate extends WatchUi.ConfirmationDelegate {
 module Fmt {
     function dm(v as Number) as String { return (v / 10.0).format("%.1f"); }
     function kn(ms as Float) as String { return (ms * 1.94384).format("%.0f"); }
+    // Velocidad en la unidad elegida en Ajustes
+    function spd(ms as Float) as String { return (ms * (Cfg.kmh() ? 3.6 : 1.94384)).format("%.0f"); }
+    function unit() as String { return Cfg.kmh() ? "km/h" : "nudos"; }
+    function unitShort() as String { return Cfg.kmh() ? "km/h" : "kn"; }
     function dur(s as Number) as String {
         var hh = s / 3600, mm = (s % 3600) / 60;
         return hh > 0 ? hh + "h" + mm.format("%02d") : mm + " min";

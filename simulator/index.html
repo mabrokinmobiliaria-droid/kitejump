@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador KiteJump</title>
+<meta name="claude:search" content="Simulador web de la app KiteJump para el reloj Garmin Fénix 6 Pro. Se maneja el reloj con sus cinco botones y se provocan saltos de kitesurf o wingfoil en un mar simulado, viendo la altura y el tiempo en el aire que mide el algoritmo. Incluye gráfica de acelerómetro y barómetro, tabla de salto real frente a medido, historial, ajustes, récords y pantalla de viento por spots.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@500;700&family=Roboto+Condensed:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7f1f1,#061a1f);--panel:light-dark(#ffffff,#0c2a31);--ink:light-dark(#08262d,#e3f0f0);--mut:light-dark(#4f6b70,#8fb0b5);--line:light-dark(#cfe0e0,#1a3d45);--sea:light-dark(#0e5b66,#0e5b66);--acc:#ff5a1f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--sea);color:#eaf6f6;padding:22px 16px 18px}
+header div,main,footer{max-width:1240px;margin:0 auto}
+h1{font:700 clamp(32px,5vw,46px)/1.05 "Barlow Condensed",sans-serif;margin:0}
+header p{margin:6px 0 0;color:#b9dede;max-width:70ch}
+main{display:grid;grid-template-columns:minmax(0,430px) minmax(0,1fr);gap:20px;padding:20px 16px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+h2{font:700 22px/1.1 "Barlow Condensed",sans-serif;margin:0 0 10px}
+.watchbox{display:flex;flex-direction:column;align-items:center;gap:10px}
+.watch{position:relative;width:min(100%,370px);aspect-ratio:1}
+.bezel{position:absolute;inset:8%;border-radius:50%;background:radial-gradient(circle at 30% 25%,#5d6266,#24272a 55%,#101213);box-shadow:0 12px 30px rgba(0,0,0,.35),inset 0 0 0 3px #3b3f43}
+.bezel::after{content:"";position:absolute;inset:7%;border-radius:50%;background:#000;box-shadow:inset 0 0 0 2px #2c2f32}
+canvas#scr{position:absolute;left:19.5%;top:19.5%;width:61%;height:61%;border-radius:50%;z-index:2}
+.btn{position:absolute;z-index:3;width:15%;height:7%;border:0;border-radius:6px;background:linear-gradient(#8d9296,#4a4e52);color:#fff;font:700 11px "Roboto Condensed",sans-serif;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.btn:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn:active{filter:brightness(1.3)}
+.btn.st{background:linear-gradient(#ff7a45,#c2410c)}
+#bLight{left:2%;top:26%;transform:rotate(-35deg)}#bUp{left:-3%;top:46.5%}#bDown{left:2%;top:67%;transform:rotate(35deg)}
+#bStart{right:2%;top:26%;transform:rotate(35deg)}#bBack{right:2%;top:67%;transform:rotate(-35deg)}
+.keys{font-size:13px;color:var(--mut);text-align:center}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+button.a{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 15px Barlow,sans-serif;cursor:pointer}
+button.a.p{background:var(--acc);border-color:var(--acc);color:#fff}
+button.a:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+label{font-size:15px;color:var(--mut)}
+input[type=range]{width:min(100%,240px);accent-color:var(--acc);height:28px}
+output{font:700 16px "Roboto Condensed",sans-serif;color:var(--ink);min-width:4.5em;display:inline-block}
+.chip{display:inline-block;padding:2px 10px;border-radius:999px;background:var(--bg);font-size:14px;color:var(--mut)}
+canvas#chart{width:100%;height:180px;display:block;border-radius:8px;background:var(--bg)}
+.leg{font-size:13px;color:var(--mut)}
+.leg b{display:inline-block;width:12px;height:3px;vertical-align:middle;margin-right:4px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line)}
+th{color:var(--mut);font-weight:600}
+td.ok{color:#16a34a;font-weight:600}td.bad{color:var(--acc);font-weight:600}
+.wide{grid-column:1/-1}
+footer{padding:0 16px 30px;color:var(--mut);font-size:14px}
+pre,.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+<header><div>
+<h1>Simulador KiteJump · Fénix 6 Pro</h1>
+<p>El reloj de la izquierda funciona como el de verdad, con el mismo algoritmo de saltos. Entra en Kitesurf o Wingfoil, pulsa START y provoca saltos en el mar simulado.</p>
+</div></header>
+<main>
+<section class="watchbox">
+  <div class="watch">
+    <div class="bezel"></div>
+    <canvas id="scr" width="520" height="520" aria-label="Pantalla del reloj"></canvas>
+    <button class="btn" id="bLight" aria-label="LIGHT (mantener: MENU)">LIGHT</button>
+    <button class="btn" id="bUp" aria-label="UP (mantener: MENU)">UP</button>
+    <button class="btn" id="bDown" aria-label="DOWN">DOWN</button>
+    <button class="btn st" id="bStart" aria-label="START">START</button>
+    <button class="btn" id="bBack" aria-label="BACK">BACK</button>
+  </div>
+  <div class="keys">Teclado: ↑ ↓ · Enter = START · Esc = BACK · M = MENU (o mantén UP)</div>
+</section>
+
+<section>
+  <h2>En el agua</h2>
+  <div class="row"><span class="chip" id="stChip">Navegando</span><span class="chip" id="gpsChip">GPS: —</span></div>
+  <div class="row"><label for="spd">Velocidad</label><input type="range" id="spd" min="0" max="35" value="18"><output id="spdO">18 kn</output></div>
+  <div class="row"><label for="chop">Mar</label><input type="range" id="chop" min="1" max="5" value="3"><output id="chopO">Chop medio</output></div>
+  <div class="row"><label for="hgt">Altura del salto</label><input type="range" id="hgt" min="1" max="15" step="0.5" value="5"><output id="hgtO">5 m</output></div>
+  <div class="row">
+    <button class="a p" id="jump">Saltar</button>
+    <button class="a" data-h="2">2 m</button>
+    <button class="a" data-h="6">6 m</button>
+    <button class="a" data-h="12">12 m</button>
+  </div>
+  <div class="row">
+    <button class="a" id="crash">Caída al agua</button>
+    <button class="a" id="beach">Parado en la playa</button>
+    <button class="a" id="auto">Sesión automática</button>
+  </div>
+  <canvas id="chart" aria-label="Gráfica de sensores, últimos 15 segundos"></canvas>
+  <div class="leg"><b style="background:#ff5a1f"></b>acelerómetro (g) &nbsp; <b style="background:#0ea5b7"></b>altura real (m) &nbsp; <b style="background:#7c3aed"></b>barómetro medido (m)</div>
+</section>
+
+<section class="wide">
+  <h2>Salto real frente a lo que mide el reloj</h2>
+  <div class="scroll"><table class="stack" id="log">
+    <thead><tr><th>#</th><th>Deporte</th><th>Real</th><th>Medido</th><th>Método</th><th>Error</th><th>Dist. · Vel.</th></tr></thead>
+    <tbody><tr><td colspan="7" style="color:var(--mut)">Aún no hay saltos. Abre Kitesurf o Wingfoil en el reloj, pulsa START y luego Saltar.</td></tr></tbody>
+  </table></div>
+</section>
+</main>
+<footer><div>Mar, sensores y GPS simulados: la señal del agua y del barómetro es una aproximación, la real se verá en tu primera sesión. Viento: foto de Open-Meteo del 19/12/2026 a las 11:45 (en el reloj se descarga en directo). Historial, ajustes y récords del simulador se guardan solo en este navegador.</div></footer>
+
+<script src="detector.js"></script>
+<script>
+{
+// ---------- Datos ----------
+const WIND = [{"region": "Melilla", "name": "Hipódromo", "lat": 35.283, "lon": -2.937, "avg": 3.3, "gust": 8.2, "dir": 201, "time": "2026-12-19T11:45", "next": [["12", 3.6, 8.2, 202], ["13", 4.7, 10.7, 204], ["14", 4.9, 11.3, 270], ["15", 6.2, 13.6, 294]]}, {"region": "Melilla", "name": "Los Cárabos", "lat": 35.299, "lon": -2.947, "avg": 3.3, "gust": 8.2, "dir": 201, "time": "2026-12-19T11:45", "next": [["12", 3.6, 8.2, 202], ["13", 4.7, 10.7, 204], ["14", 4.9, 11.3, 270], ["15", 6.2, 13.6, 294]]}, {"region": "Málaga", "name": "Guadalhorce", "lat": 36.669, "lon": -4.448, "avg": 3.3, "gust": 8.7, "dir": 220, "time": "2026-12-19T11:45", "next": [["12", 3.9, 8.7, 217], ["13", 3.7, 9.5, 238], ["14", 2.0, 8.0, 253], ["15", 4.4, 8.4, 238]]}, {"region": "Málaga", "name": "Torre del Mar", "lat": 36.737, "lon": -4.092, "avg": 4.3, "gust": 8.6, "dir": 240, "time": "2026-12-19T11:45", "next": [["12", 4.7, 8.6, 235], ["13", 4.8, 8.9, 220], ["14", 4.7, 9.5, 228], ["15", 5.1, 9.3, 230]]}, {"region": "Málaga", "name": "Fuengirola", "lat": 36.542, "lon": -4.618, "avg": 7.4, "gust": 20.4, "dir": 229, "time": "2026-12-19T11:45", "next": [["12", 7.6, 20.4, 230], ["13", 9.3, 23.3, 241], ["14", 9.2, 25.7, 238], ["15", 8.1, 25.3, 237]]}, {"region": "Granada", "name": "Playa Granada", "lat": 36.719, "lon": -3.552, "avg": 5.9, "gust": 12.2, "dir": 253, "time": "2026-12-19T11:45", "next": [["12", 6.3, 12.2, 254], ["13", 7.8, 14.2, 247], ["14", 7.3, 13.4, 245], ["15", 8.0, 13.4, 247]]}, {"region": "Granada", "name": "Motril Poniente", "lat": 36.717, "lon": -3.528, "avg": 13.9, "gust": 26.0, "dir": 275, "time": "2026-12-19T11:45", "next": [["12", 14.4, 26.0, 275], ["13", 16.3, 28.0, 272], ["14", 15.7, 28.4, 271], ["15", 17.1, 29.4, 270]]}, {"region": "Granada", "name": "La Herradura", "lat": 36.732, "lon": -3.74, "avg": 6.2, "gust": 12.1, "dir": 242, "time": "2026-12-19T11:45", "next": [["12", 6.5, 12.1, 243], ["13", 6.9, 13.2, 241], ["14", 6.7, 12.6, 240], ["15", 7.4, 12.6, 240]]}, {"region": "Cádiz", "name": "Tarifa Los Lances", "lat": 36.03, "lon": -5.625, "avg": 13.9, "gust": 24.5, "dir": 230, "time": "2026-12-19T11:45", "next": [["12", 13.8, 24.5, 230], ["13", 13.4, 23.7, 228], ["14", 14.4, 24.7, 233], ["15", 16.1, 30.1, 263]]}, {"region": "Cádiz", "name": "Valdevaqueros", "lat": 36.068, "lon": -5.695, "avg": 13.9, "gust": 24.5, "dir": 230, "time": "2026-12-19T11:45", "next": [["12", 13.8, 24.5, 230], ["13", 13.4, 23.7, 228], ["14", 14.4, 24.7, 233], ["15", 16.1, 30.1, 263]]}, {"region": "Cádiz", "name": "El Palmar", "lat": 36.235, "lon": -6.07, "avg": 14.5, "gust": 24.7, "dir": 245, "time": "2026-12-19T11:45", "next": [["12", 14.8, 24.7, 247], ["13", 15.9, 28.2, 254], ["14", 12.6, 28.0, 267], ["15", 12.5, 24.3, 265]]}, {"region": "Cádiz", "name": "Sta. María del Mar", "lat": 36.524, "lon": -6.288, "avg": 11.6, "gust": 21.0, "dir": 255, "time": "2026-12-19T11:45", "next": [["12", 11.4, 21.0, 256], ["13", 8.8, 21.0, 262], ["14", 10.0, 17.3, 262], ["15", 10.5, 21.2, 247]]}];
+const C = {BLACK:'#000',WHITE:'#fff',LT:'#aaaaaa',DK:'#555555',BLUE:'#00aaff',GREEN:'#00ff00',YELLOW:'#ffaa00',ORANGE:'#ff5500',RED:'#ff0000'};
+const F = {XTINY:19,TINY:23,SMALL:27,MEDIUM:32,NUM_MED:50,NUM_HOT:64,THAI:84};
+const KIND_KITE = 0, KIND_WING = 1;
+const ST = {READY:0,REC:1,PAUSED:2,SAVED:3,DISC:4};
+
+// Almacenamiento (solo este navegador)
+const store = {
+  get(k,d){try{const v=localStorage.getItem('kj-sim-'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},
+  set(k,v){try{localStorage.setItem('kj-sim-'+k,JSON.stringify(v))}catch(e){}}
+};
+const Cfg = {
+  MIN_H:[0.5,1,1.5,2,3,5], CAL:[80,90,100,110,120,130],
+  minH(){return store.get('minH',1)}, vibe(){return store.get('vibe',true)}, kmh(){return store.get('kmh',false)}, cal(){return store.get('cal',100)},
+  cycle(key,list,cur){store.set(key,list.find(v=>v>cur+0.001)??list[0])},
+  pb(k){return store.get('pb'+k,{h:0,a:0,d:0,v:0})},
+  setPb(k,f,v){const p=Cfg.pb(k);if(v<=p[f])return false;p[f]=v;store.set('pb'+k,p);return true}
+};
+const Fmt = {
+  dm:v=>(v/10).toFixed(1), spd:ms=>(ms*(Cfg.kmh()?3.6:1.94384)).toFixed(0),
+  unit:()=>Cfg.kmh()?'km/h':'nudos', us:()=>Cfg.kmh()?'km/h':'kn',
+  clock:s=>`${Math.floor(s/3600)}:${String(Math.floor(s%3600/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`,
+  dur:s=>{const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h>0?`${h}h${String(m).padStart(2,'0')}`:`${m} min`},
+  date:t=>{const d=new Date(t*1000);return `${d.getDate()}/${d.getMonth()+1} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`}
+};
+
+// ---------- Mar simulado ----------
+const sea = new SeaSim(Date.now()%100000+1);
+let simMs = 0;                       // reloj de simulación (ms)
+const nowS = () => simMs/1000;
+let speedKn = 18, beach = false, autoOn = false;
+const realJumps = [];     // {at,H,T,kind}
+const chart = [];         // {t,g,alt,baro}
+let lastBaroAlt = 0;
+
+// ---------- Pantalla ----------
+const scr = document.getElementById('scr'), ctx = scr.getContext('2d');
+ctx.scale(2,2);
+function text(x,y,size,str,col,align='center',bold=false){
+  ctx.fillStyle=col;ctx.font=`${bold?700:400} ${size}px "Roboto Condensed",sans-serif`;
+  ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillText(str,x,y);
+}
+function clear(){ctx.fillStyle='#000';ctx.fillRect(0,0,260,260)}
+const W=260,H=260,CX=130;
+
+const stack = [];
+function push(v){stack.push(v);v.onShow?.();draw()}
+function pop(){stack.pop();stack.at(-1)?.onShow?.();draw()}
+function swap(v){stack.pop();push(v)}
+function draw(){clear();stack.at(-1)?.draw()}
+
+// Menú tipo Menu2
+class Menu{
+  constructor(title,items,onSel){this.title=title;this.items=items;this.onSel=onSel;this.i=0}
+  draw(){
+    text(CX,34,F.XTINY,this.title,C.LT);
+    ctx.strokeStyle=C.DK;ctx.beginPath();ctx.moveTo(30,96);ctx.lineTo(230,96);ctx.moveTo(30,164);ctx.lineTo(230,164);ctx.stroke();
+    const it=this.items, i=this.i;
+    if(it[i-1])text(CX,70,F.TINY,it[i-1].label,C.DK);
+    const cur=it[i];
+    if(cur.toggle!==undefined){
+      text(CX-14,cur.sub?118:130,F.SMALL,cur.label,C.WHITE,'center',true);
+      ctx.fillStyle=cur.toggle?C.BLUE:C.DK;ctx.beginPath();ctx.roundRect(196,cur.sub?108:120,32,18,9);ctx.fill();
+      ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(cur.toggle?219:205,cur.sub?117:129,7,0,7);ctx.fill();
+    } else text(CX,cur.sub?118:130,F.SMALL,cur.label,C.WHITE,'center',true);
+    if(cur.sub)text(CX,146,F.XTINY,cur.sub,C.LT);
+    if(it[i+1])text(CX,190,F.TINY,it[i+1].label,C.DK);
+    text(CX,232,F.XTINY,`${i+1}/${it.length}`,C.DK);
+  }
+  key(k){
+    if(k==='up'){this.i=(this.i+this.items.length-1)%this.items.length}
+    else if(k==='down'){this.i=(this.i+1)%this.items.length}
+    else if(k==='start'){this.onSel(this.items[this.i],this)}
+    else if(k==='back'){pop();return}
+    draw();
+  }
+}
+
+// ---------- Grabador (copia de Recorder.mc) ----------
+class Recorder{
+  constructor(kind){
+    this.kind=kind;this.state=ST.READY;this.jumps=[];this.lastH=0;this.lastAir=0;this.lastDist=0;this.lastTake=0;
+    this.lastRecord=false;this.lastAlert=false;this.lastJumpTick=-1000;this.maxH=0;this.maxAir=0;this.maxDist=0;
+    this.speed=0;this.maxSpeed=0;this.sum=0;this.n=0;this.dist=0;this.hr=0;this.maxHr=0;this.tick=0;this.timer=0;
+    this.gpsAt=nowS()+2.5;this.gpsOk=false;this.spT=[];this.spV=[];
+    this.det=new JumpDetector(kind===KIND_KITE?0.5:0.8,(h,a,b,tk,ld)=>this.onJump(h,a,b,tk,ld));
+    this.det.sampleMs=40;this.start0=Math.floor(Date.now()/1000);
+  }
+  name(){return this.kind===KIND_KITE?'Kitesurf':'Wingfoil'}
+  start(){if(this.state===ST.REC)return;this.det.reset();this.state=ST.REC;buzz(80)}
+  pause(){if(this.state!==ST.REC)return;this.state=ST.PAUSED;buzz(80)}
+  avg(){return this.n?this.sum/this.n:0}
+  save(){
+    this.pause();Cfg.setPb(this.kind,'v',Math.round(this.maxSpeed*10));
+    const idx=store.get('idx',[]),key='s'+Date.now();
+    store.set(key,{k:this.kind,t:this.start0,d:this.timer,n:this.jumps.length,mh:Math.round(this.maxH*10),ma:Math.round(this.maxAir*10),
+      vm:Math.round(this.maxSpeed*10),va:Math.round(this.avg()*10),km:Math.round(this.dist/100),dx:this.maxDist,hr:this.maxHr,j:this.jumps.slice(-120)});
+    idx.push(key);while(idx.length>40){try{localStorage.removeItem('kj-sim-'+idx.shift())}catch(e){idx.shift()}}
+    store.set('idx',idx);this.state=ST.SAVED;rec=null;
+  }
+  discard(){this.pause();this.state=ST.DISC;rec=null}
+  close(){this.state=ST.DISC;rec=null}
+  sensor(tms,g){if(this.state===ST.REC)this.det.addAccel(tms,0,0,Math.round(g*1000))}
+  baro(tms,pa){if(this.state===ST.REC)this.det.addPressure(tms,pa)}
+  second(tms){
+    this.gpsOk=nowS()>this.gpsAt;
+    this.speed=this.gpsOk?(beach?0:speedKn/1.94384*(0.95+0.1*Math.random())):0;
+    this.hr=this.state===ST.REC?Math.round(118+speedKn*1.2+12*Math.random()):0;
+    if(this.state===ST.REC){
+      this.timer++;this.maxHr=Math.max(this.maxHr,this.hr);
+      if(this.speed>this.maxSpeed)this.maxSpeed=this.speed;
+      this.sum+=this.speed;this.n++;this.dist+=this.speed;
+      this.spT.push(tms);this.spV.push(this.speed);if(this.spT.length>20){this.spT.shift();this.spV.shift()}
+    }
+    this.det.speedOk=!this.gpsOk||this.speed>2;
+  }
+  onJump(h,air,fromBaro,take,land){
+    if(this.state!==ST.REC)return;
+    h=h*Cfg.cal()/100;
+    let vTake=0,vs=0,vn=0,best=1e9;
+    this.spT.forEach((t,i)=>{const d=Math.abs(t-take);if(d<best){best=d;vTake=this.spV[i]}if(t>=take&&t<=land+500){vs+=this.spV[i];vn++}});
+    const dist=Math.round((vn?vs/vn:vTake)*air);
+    Object.assign(this,{lastH:h,lastAir:air,lastDist:dist,lastTake:vTake});
+    this.jumps.push([Math.round(h*10),Math.round(air*10),dist,Math.round(vTake*10)]);
+    this.maxH=Math.max(this.maxH,h);this.maxAir=Math.max(this.maxAir,air);this.maxDist=Math.max(this.maxDist,dist);
+    const rh=Cfg.setPb(this.kind,'h',Math.round(h*10)),ra=Cfg.setPb(this.kind,'a',Math.round(air*10)),rd=Cfg.setPb(this.kind,'d',dist);
+    this.lastRecord=rh||ra||rd;this.lastAlert=h>=Cfg.minH()||this.lastRecord;
+    if(this.lastAlert){this.lastJumpTick=this.tick;if(Cfg.vibe())buzz(this.lastRecord?3:1)}
+    logJump(this,h,air,fromBaro,take,dist,vTake);
+    draw();
+  }
+}
+let rec=null;
+
+function buzz(n){const w=document.querySelector('.watch');w.animate([{transform:'translateX(0)'},{transform:'translateX(-3px)'},{transform:'translateX(3px)'},{transform:'translateX(0)'}],{duration:120,iterations:n>3?1:n});}
+
+// ---------- Vista de sesión (copia de RecordView.mc) ----------
+class RecordView{
+  constructor(r){this.r=r;this.page=0}
+  draw(){
+    const r=this.r,acc=r.kind===KIND_KITE?C.BLUE:C.GREEN;
+    text(CX,26,F.XTINY,r.name().toUpperCase(),acc);
+    ctx.fillStyle=r.gpsOk?C.GREEN:C.RED;ctx.beginPath();ctx.arc(CX+57,29,5,0,7);ctx.fill();
+    if(r.state===ST.SAVED||r.state===ST.DISC){
+      const s=r.state===ST.SAVED;
+      text(CX,65,F.MEDIUM,s?'Guardada':'Descartada',s?C.GREEN:C.RED);
+      if(s){text(CX,117,F.SMALL,r.jumps.length+' saltos',C.WHITE);text(CX,151,F.SMALL,'Máx '+r.maxH.toFixed(1)+' m',C.YELLOW);
+        text(CX,182,F.XTINY,'Vel máx '+Fmt.spd(r.maxSpeed)+' '+Fmt.us(),C.LT)}
+      text(CX,221,F.XTINY,'BACK: salir',C.LT);return;
+    }
+    if(r.state===ST.REC&&r.tick-r.lastJumpTick<20){
+      if(r.lastRecord)text(CX,52,F.TINY,'RECORD!',C.RED,'center',true);
+      text(CX,109,F.THAI,r.lastH.toFixed(1),C.YELLOW,'center',true);
+      text(CX,166,F.SMALL,'m  ·  '+r.lastAir.toFixed(1)+' s',C.WHITE);
+      text(CX,198,F.XTINY,r.lastDist+' m  ·  '+Fmt.spd(r.lastTake)+' '+Fmt.us(),C.LT);
+      text(CX,224,F.XTINY,'SALTO #'+r.jumps.length,C.LT);return;
+    }
+    if(this.page===1)return this.jumpsPage();
+    if(this.page===2)return this.statsPage();
+    text(CX-52,88,F.NUM_HOT,String(r.jumps.length),C.WHITE,'center',true);
+    text(CX+52,88,F.NUM_HOT,Fmt.spd(r.speed),C.WHITE,'center',true);
+    text(CX-52,127,F.XTINY,'saltos',C.LT);text(CX+52,127,F.XTINY,Fmt.unit(),C.LT);
+    ctx.strokeStyle=C.DK;ctx.beginPath();ctx.moveTo(CX,62);ctx.lineTo(CX,135);ctx.stroke();
+    text(CX,159,F.TINY,'Máx '+r.maxH.toFixed(1)+' m · '+r.maxAir.toFixed(1)+' s',C.YELLOW);
+    text(CX,185,F.XTINY,'Vel máx '+Fmt.spd(r.maxSpeed)+' '+Fmt.us()+' · '+r.maxDist+' m',C.WHITE);
+    if(r.state===ST.READY)text(CX,218,F.SMALL,r.gpsOk?'Pulsa START':'Buscando GPS...',C.GREEN);
+    else text(CX,218,F.SMALL,r.state===ST.PAUSED?'PAUSA':Fmt.clock(r.timer),r.state===ST.PAUSED?C.ORANGE:C.WHITE);
+  }
+  jumpsPage(){
+    const r=this.r,n=r.jumps.length;text(CX,52,F.XTINY,'ULTIMOS SALTOS',C.LT);
+    if(!n){text(CX,130,F.SMALL,'Aún ninguno',C.LT);return}
+    for(let i=0;i<5&&i<n;i++){const j=r.jumps[n-1-i],y=H*(0.33+0.12*i);
+      text(W*.18,y,F.XTINY,'#'+(n-i),C.DK);text(W*.40,y,F.TINY,Fmt.dm(j[0])+'m',i?C.WHITE:C.YELLOW);
+      text(W*.63,y,F.XTINY,Fmt.dm(j[1])+'s',C.LT);text(W*.82,y,F.XTINY,j[2]+'m',C.LT)}
+  }
+  statsPage(){
+    const r=this.r,rows=[['Tiempo',Fmt.clock(r.timer)],['Distancia',(r.dist/1000).toFixed(2)+' km'],['Vel media',Fmt.spd(r.avg())+' '+Fmt.us()],
+      ['Pulso',r.hr?r.hr+' ppm':'--'],['Aire máx',r.maxAir.toFixed(1)+' s']];
+    rows.forEach((row,i)=>{const y=H*(0.24+0.13*i);text(CX-8,y,F.XTINY,row[0],C.LT,'right');text(CX+8,y,F.TINY,row[1],C.WHITE,'left')});
+  }
+  key(k){
+    const r=this.r;
+    if(k==='down'){this.page=(this.page+1)%3}
+    else if(k==='up'){this.page=(this.page+2)%3}
+    else if(k==='start'){
+      if(r.state===ST.READY)r.start();
+      else if(r.state===ST.REC){r.pause();this.stopMenu()}
+      else if(r.state===ST.PAUSED)this.stopMenu();
+    } else if(k==='back'){
+      if(r.state===ST.REC)return;
+      if(r.state===ST.PAUSED){this.stopMenu();return}
+      if(r.state===ST.READY)r.close();
+      pop();return;
+    }
+    draw();
+  }
+  stopMenu(){
+    const r=this.r;
+    push(new Menu('Sesión',[{label:'Reanudar',id:'res'},{label:'Guardar',sub:r.jumps.length+' saltos',id:'save'},{label:'Descartar',id:'disc'}],(it)=>{
+      if(it.id==='res'){r.start();pop()}
+      else if(it.id==='save'){r.save();pop()}
+      else swap(new Menu('¿Descartar sesión?',[{label:'No',id:'no'},{label:'Sí',id:'si'}],(c)=>{if(c.id==='si')r.discard();pop()}));
+    }));
+  }
+}
+
+// ---------- Historial ----------
+function historyMenu(){
+  const idx=store.get('idx',[]),items=[];
+  for(let i=idx.length-1;i>=0;i--){const s=store.get(idx[i],null);if(!s)continue;
+    items.push({label:(s.k===KIND_KITE?'Kite ':'Wing ')+Fmt.date(s.t),sub:`${s.n} saltos · máx ${Fmt.dm(s.mh)} m`,id:idx[i]})}
+  if(!items.length)items.push({label:'Sin sesiones',sub:'Sal al agua!',id:null});
+  return new Menu('Historial',items,(it)=>{if(it.id)push(new SessionView(it.id))});
+}
+class SessionView{
+  constructor(key){this.skey=key}
+  draw(){
+    const s=store.get(this.skey,null);
+    if(!s){text(CX,130,F.SMALL,'Sesión borrada',C.LT);return}
+    const kite=s.k===KIND_KITE;
+    text(CX,30,F.XTINY,(kite?'KITE ':'WING ')+Fmt.date(s.t),kite?C.BLUE:C.GREEN);
+    text(CX-52,78,F.NUM_MED,String(s.n),C.WHITE,'center',true);text(CX+52,78,F.NUM_MED,Fmt.dm(s.mh),C.YELLOW,'center',true);
+    text(CX-52,112,F.XTINY,'saltos',C.LT);text(CX+52,112,F.XTINY,'máx m',C.LT);
+    text(CX,140,F.TINY,'Aire '+Fmt.dm(s.ma)+' s  ·  '+Fmt.dur(s.d),C.WHITE);
+    text(CX,168,F.TINY,'Vel '+Fmt.spd(s.vm/10)+' / '+Fmt.spd(s.va/10)+' '+Fmt.us(),C.WHITE);
+    const top=s.j.map(j=>j[0]).sort((a,b)=>b-a).slice(0,3).map(Fmt.dm).join('  ');
+    text(CX,195,F.XTINY,(s.km/10).toFixed(1)+' km'+(top?'  ·  Top '+top:''),C.LT);
+    text(CX,218,F.XTINY,'Largo '+s.dx+' m'+(s.hr?'  ·  FC '+s.hr:''),C.LT);
+    text(CX,240,F.XTINY,'MENU: borrar',C.DK);
+  }
+  key(k){
+    if(k==='back')return pop();
+    if(k==='menu')push(new Menu('¿Borrar sesión?',[{label:'No',id:'no'},{label:'Sí',id:'si'}],(c)=>{
+      if(c.id==='si'){try{localStorage.removeItem('kj-sim-'+this.skey)}catch(e){}store.set('idx',store.get('idx',[]).filter(x=>x!==this.skey))}pop()}));
+  }
+}
+
+// ---------- Ajustes y récords ----------
+function settingsMenu(){
+  const m=new Menu('Ajustes',[],(it,mm)=>{
+    if(it.id==='minH')Cfg.cycle('minH',Cfg.MIN_H,Cfg.minH());
+    else if(it.id==='vibe')store.set('vibe',!Cfg.vibe());
+    else if(it.id==='unit')store.set('kmh',!Cfg.kmh());
+    else if(it.id==='cal')Cfg.cycle('cal',Cfg.CAL,Cfg.cal());
+    else if(it.id==='pbs'){push(new RecordsView());return}
+    mm.items=build();draw();
+  });
+  const build=()=>[{label:'Aviso desde',sub:Cfg.minH().toFixed(1)+' m',id:'minH'},{label:'Vibración',toggle:Cfg.vibe(),id:'vibe'},
+    {label:'Velocidad',sub:Cfg.kmh()?'km/h':'nudos',id:'unit'},{label:'Calibrar altura',sub:Cfg.cal()+' %',id:'cal'},{label:'Récords',sub:'Kite y Wing',id:'pbs'}];
+  m.items=build();return m;
+}
+class RecordsView{
+  draw(){
+    text(CX,31,F.XTINY,'RECORDS',C.YELLOW);text(W*.62,65,F.XTINY,'Kite',C.LT);text(W*.84,65,F.XTINY,'Wing',C.LT);
+    const lab=['Altura','Aire','Distancia','Velocidad'];
+    [0,1].forEach(k=>{const p=Cfg.pb(k),v=[Fmt.dm(p.h)+'m',Fmt.dm(p.a)+'s',p.d+'m',Fmt.spd(p.v/10)];
+      v.forEach((x,i)=>{const y=H*(0.38+0.13*i);if(!k)text(W*.28,y,F.XTINY,lab[i],C.LT);text(W*(k?.84:.62),y,F.TINY,x,k?C.GREEN:C.BLUE)})});
+    text(CX,234,F.XTINY,Fmt.unit(),C.DK);
+  }
+  key(k){if(k==='back')pop()}
+}
+
+// ---------- Viento ----------
+const card=d=>['N','NE','E','SE','S','SO','O','NO'][Math.floor((d+22.5)/45)%8];
+const wcol=k=>k<12?C.LT:k<25?C.GREEN:k<33?C.ORANGE:C.RED;
+const verdict=k=>k<12?'Flojo':k<25?'Navegable':k<33?'Fuerte':'Muy fuerte';
+function regionMenu(){
+  return new Menu('Viento',['Melilla','Málaga','Granada','Cádiz'].map(r=>({label:r,id:r})),(it)=>
+    push(new Menu(it.id,WIND.filter(s=>s.region===it.id).map(s=>({label:s.name,id:s})),(sp)=>push(new WindView(sp.id)))));
+}
+class WindView{
+  constructor(s){this.s=s;this.loaded=false}
+  onShow(){this.loaded=false;setTimeout(()=>{this.loaded=true;if(stack.at(-1)===this)draw()},700)}
+  draw(){
+    const s=this.s;text(CX,23,F.XTINY,s.name,C.BLUE);
+    if(!this.loaded){text(CX,130,F.SMALL,'Cargando...',C.LT);return}
+    const a=(s.dir+180)*Math.PI/180,x=CX-62,y=86,r=29,col=wcol(s.avg);
+    const P=(rr,da)=>[x+rr*Math.sin(a+da),y-rr*Math.cos(a+da)];
+    ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(...P(-r,0));ctx.lineTo(...P(r,0));ctx.stroke();
+    ctx.beginPath();ctx.moveTo(...P(r,0));ctx.lineTo(...P(r*.6,2.5));ctx.lineTo(...P(r*.6,-2.5));ctx.fill();ctx.lineWidth=1;
+    text(CX+26,78,F.NUM_HOT,s.avg.toFixed(0),col,'center',true);
+    text(CX+26,117,F.XTINY,'kn · racha '+s.gust.toFixed(0),C.WHITE);
+    text(CX-62,125,F.XTINY,card(s.dir)+' '+s.dir+'°',C.WHITE);
+    text(CX,148,F.TINY,verdict(s.avg),col);
+    s.next.forEach((e,i)=>{const xx=W*(0.2+0.6*i/3);
+      text(xx,177,F.XTINY,e[0]+'h',C.LT);text(xx,200,F.XTINY,e[1].toFixed(0)+'/'+e[2].toFixed(0),wcol(e[1]));text(xx,221,F.XTINY,card(e[3]),C.LT)});
+    text(CX,244,F.XTINY,'Open-Meteo '+s.time.slice(11,16),C.DK);
+  }
+  key(k){if(k==='back')pop();else if(k==='start'){this.onShow();draw()}}
+}
+
+// ---------- Menú principal ----------
+push(new Menu('KiteJump',[
+  {label:'Kitesurf',sub:'Registrar saltos',id:'kite'},{label:'Wingfoil',sub:'Registrar saltos',id:'wing'},
+  {label:'Viento',sub:'Spots',id:'wind'},{label:'Historial',sub:'Sesiones',id:'hist'},{label:'Ajustes',sub:'Avisos, unidades, récords',id:'set'}],
+  (it)=>{
+    if(it.id==='kite'||it.id==='wing'){rec=new Recorder(it.id==='kite'?KIND_KITE:KIND_WING);push(new RecordView(rec))}
+    else if(it.id==='wind')push(regionMenu());
+    else if(it.id==='hist')push(historyMenu());
+    else if(it.id==='set')push(settingsMenu());
+  }));
+// En el menú raíz BACK no sale (en el reloj cerraría la app)
+const rootKey=stack[0].key.bind(stack[0]);stack[0].key=k=>{if(k!=='back')rootKey(k)};
+
+// ---------- Botones ----------
+function press(k){const v=stack.at(-1);if(k==='menu'&&!(v instanceof SessionView))return;v?.key(k)}
+const map={bUp:'up',bDown:'down',bStart:'start',bBack:'back',bLight:'light'};
+for(const [id,k] of Object.entries(map)){
+  const b=document.getElementById(id);let tm=null,long=false;
+  b.addEventListener('pointerdown',()=>{long=false;if(k==='up'||k==='light')tm=setTimeout(()=>{long=true;press('menu')},600)});
+  b.addEventListener('pointerup',()=>{clearTimeout(tm);if(!long&&k!=='light')press(k)});
+  b.addEventListener('pointerleave',()=>clearTimeout(tm));
+  b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();press(k==='light'?'menu':k)}});
+}
+addEventListener('keydown',e=>{
+  if(e.target.closest('input'))return;
+  if(e.target.closest('button')&&(e.key==='Enter'||e.key===' '))return;
+  const k={ArrowUp:'up',ArrowDown:'down',Enter:'start',Escape:'back',Backspace:'back',m:'menu',M:'menu'}[e.key];
+  if(k){e.preventDefault();press(k)}
+});
+
+// ---------- Controles del mar ----------
+const $=id=>document.getElementById(id);
+const chopNames=['','Plano','Poco chop','Chop medio','Mucho chop','Mar picado'];
+function syncCtl(){speedKn=+$('spd').value;$('spdO').textContent=speedKn+' kn';sea.chop=0.12+0.06*(+$('chop').value);
+  $('chopO').textContent=chopNames[+$('chop').value];$('hgtO').textContent=$('hgt').value+' m'}
+['spd','chop','hgt'].forEach(id=>$(id).addEventListener('input',syncCtl));syncCtl();
+
+function airFor(Hm,kind){const K=kind===KIND_WING?0.8:0.5;return Math.sqrt(8*Hm/(9.81*K))*(0.92+0.16*Math.random())}
+function busy(){const t=nowS();return sea.events.some(e=>t<e.at+(e.T||0)+1.5)}
+function doJump(Hm){
+  if(busy()||beach)return;
+  const kind=rec?rec.kind:KIND_KITE,T=airFor(Hm,kind),at=nowS()+0.05;
+  sea.schedule('jump',at,Hm,T);realJumps.push({at,H:Hm,T,kind,matched:false});
+}
+$('jump').addEventListener('click',()=>doJump(+$('hgt').value));
+document.querySelectorAll('[data-h]').forEach(b=>b.addEventListener('click',()=>doJump(+b.dataset.h)));
+$('crash').addEventListener('click',()=>{if(!busy()&&!beach)sea.schedule('crash',nowS()+0.05,0,3)});
+$('beach').addEventListener('click',()=>{beach=!beach;$('beach').classList.toggle('p',beach);
+  if(beach)sea.schedule('still',nowS(),0,1e6);else sea.events=sea.events.filter(e=>e.type!=='still')});
+$('auto').addEventListener('click',()=>{autoOn=!autoOn;$('auto').classList.toggle('p',autoOn);$('auto').textContent=autoOn?'Parar automática':'Sesión automática'});
+let nextAuto=0;
+
+// ---------- Registro real vs medido ----------
+let logN=0;
+function logJump(r,h,air,fromBaro,take,dist,vTake){
+  const tb=$('log').tBodies[0];if(!logN)tb.innerHTML='';logN++;
+  const t=take/1000;let m=null,bd=1e9;
+  realJumps.forEach(j=>{const d=Math.abs(j.at-t);if(d<bd&&d<0.6){bd=d;m=j}});
+  const tr=document.createElement('tr');
+  const cells=[logN,r.kind===KIND_KITE?'Kite':'Wing',m?`${m.H.toFixed(1)} m · ${m.T.toFixed(1)} s`:'— (falso)',`${h.toFixed(1)} m · ${air.toFixed(1)} s`,
+    fromBaro?'Barómetro':'Tiempo en el aire',m?Math.round((h-m.H)/m.H*100)+' %':'',`${dist} m · ${Fmt.spd(vTake)} ${Fmt.us()}`];
+  cells.forEach((c,i)=>{const td=document.createElement('td');td.textContent=c;if(i===5&&m)td.className=Math.abs(h-m.H)/m.H<0.25?'ok':'bad';tr.appendChild(td)});
+  if(m)m.matched=true;tb.prepend(tr);
+}
+function missed(){
+  const t=nowS();
+  realJumps.forEach(j=>{if(!j.matched&&!j.reported&&t>j.at+j.T+4){j.reported=true;
+    if(!rec||rec.state!==ST.REC)return;
+    const tb=$('log').tBodies[0];if(!logN)tb.innerHTML='';logN++;
+    const tr=document.createElement('tr');
+    [logN,j.kind===KIND_KITE?'Kite':'Wing',`${j.H.toFixed(1)} m · ${j.T.toFixed(1)} s`,j.T<1?'no cuenta (< 1 s)':'no detectado','—','',''].forEach((c,i)=>{const td=document.createElement('td');td.textContent=c;if(i===3)td.className='bad';tr.appendChild(td)});
+    tb.prepend(tr)}});
+}
+
+// ---------- Bucle de sensores (25 Hz, como el reloj) ----------
+const realStart=performance.now();
+function loop(){
+  const target=performance.now()-realStart;
+  while(simMs<target){
+    simMs+=40;const t=simMs/1000;
+    const g=sea.accelAt(t);
+    if(rec)rec.sensor(simMs,g);
+    if(simMs%240===0){const pa=sea.pressureAt(t);lastBaroAlt=44330*(1-Math.pow(pa/101325,0.1903));if(rec)rec.baro(simMs,pa)}
+    if(simMs%40===0)chart.push({t,g,alt:sea.alt,baro:lastBaroAlt});
+    if(simMs%250<40&&rec){rec.tick++}
+    if(simMs%1000===0){if(rec)rec.second(simMs);missed();
+      if(autoOn&&t>nextAuto){nextAuto=t+8+Math.random()*6;const r=Math.random();
+        if(r<0.12)$('crash').click();else doJump([1.5,2.5,4,6,8,11][Math.floor(Math.random()*6)])}
+      if(stack.at(-1) instanceof RecordView)draw();
+      $('stChip').textContent=beach?'Parado en la playa':sea.current(t)?.type==='jump'?'En el aire':sea.current(t)?.type==='crash'?'Caída':'Navegando';
+      $('gpsChip').textContent='GPS: '+(rec?(rec.gpsOk?'listo':'buscando'):'—');
+    }
+  }
+  while(chart.length&&chart[0].t<simMs/1000-15)chart.shift();
+  drawChart();
+  requestAnimationFrame(loop);
+}
+
+
+// ---------- Gráfica ----------
+const cv=$('chart'),cc=cv.getContext('2d');
+function drawChart(){
+  const w=cv.clientWidth,h=cv.clientHeight,dpr=devicePixelRatio||1;
+  if(cv.width!==w*dpr){cv.width=w*dpr;cv.height=h*dpr}
+  cc.setTransform(dpr,0,0,dpr,0,0);cc.clearRect(0,0,w,h);
+  if(chart.length<2)return;
+  const t1=simMs/1000,t0c=t1-15,X=t=>(t-t0c)/15*w;
+  const maxAlt=Math.max(4,...chart.map(p=>p.alt+1));
+  const dark=matchMedia('(prefers-color-scheme: dark)').matches&&document.documentElement.dataset.theme!=='light'||document.documentElement.dataset.theme==='dark';
+  cc.strokeStyle=dark?'#1a3d45':'#cfe0e0';cc.lineWidth=1;
+  [1,2,3].forEach(g=>{const y=h-g/4*h;cc.beginPath();cc.moveTo(0,y);cc.lineTo(w,y);cc.stroke()});
+  const line=(f,col,lw)=>{cc.strokeStyle=col;cc.lineWidth=lw;cc.beginPath();chart.forEach((p,i)=>{const y=f(p);i?cc.lineTo(X(p.t),y):cc.moveTo(X(p.t),y)});cc.stroke()};
+  line(p=>h-Math.min(p.g,4)/4*h,'#ff5a1f',1);
+  line(p=>h-Math.max(0,p.alt)/maxAlt*h,'#0ea5b7',2.5);
+  line(p=>h-Math.max(0,p.baro)/maxAlt*h,'#7c3aed',2);
+  cc.fillStyle=dark?'#8fb0b5':'#4f6b70';cc.font='12px Barlow,sans-serif';cc.fillText('4 g · '+maxAlt.toFixed(0)+' m',6,14);cc.fillText('−15 s',6,h-6);cc.fillText('ahora',w-40,h-6);
+}
+
+
+document.fonts?.ready.then(draw);
+requestAnimationFrame(loop);
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

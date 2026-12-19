@@ -30,10 +30,16 @@ var gRecorder as Recorder? = null;
 class Recorder {
     var kind as Number;
     var state as Number = ST_READY;
-    var jumps as Array<Array<Number>> = []; // [altura dm, airtime ds]
+    var jumps as Array<Array<Number>> = []; // [altura dm, aire ds, distancia m, vel. despegue (m/s)*10]
     var lastH as Float = 0.0;
     var lastAir as Float = 0.0;
     var lastFromBaro as Boolean = false;
+    var lastDist as Number = 0;       // m
+    var lastTakeoff as Float = 0.0;   // m/s
+    var lastRecord as Boolean = false;
+    var lastAlert as Boolean = false; // supera la altura mínima de aviso
+    var maxDist as Number = 0;
+    var hr as Number = 0;
     var lastJumpTick as Number = -1000;
     var maxH as Float = 0.0;
     var maxAir as Float = 0.0;
@@ -47,6 +53,8 @@ class Recorder {
     private var _timer as Timer.Timer;
     private var _startEpoch as Number = 0;
     private var _rate as Number = 25;
+    private var _spT as Array<Number> = [];   // historial de velocidad (20 s)
+    private var _spV as Array<Float> = [];
     private var _fJumpRec as FitContributor.Field? = null;
     private var _fJumpLap as FitContributor.Field? = null;
     private var _fAirLap as FitContributor.Field? = null;
@@ -102,6 +110,7 @@ class Recorder {
             var r = Sensor.getMaxSampleRate();
             _rate = r < 25 ? r : 25;
         }
+        _detector.sampleMs = 1000 / _rate;
         _detector.reset();
         Sensor.registerSensorDataListener(method(:onSensor), {
             :period => 1,
@@ -125,6 +134,7 @@ class Recorder {
         pause();
         if (_session != null) {
             (_session as ActivityRecording.Session).save();
+            Cfg.setPb(kind, "v", (maxSpeed * 10).toNumber());
             History.store({
                 "k" => kind,
                 "t" => _startEpoch,
@@ -135,6 +145,8 @@ class Recorder {
                 "vm" => (maxSpeed * 10).toNumber(),
                 "va" => (avgSpeed() * 10).toNumber(),
                 "km" => (distanceM() / 100).toNumber(),
+                "dx" => maxDist,
+                "hr" => maxHr(),
                 "j" => jumps.size() > 120 ? jumps.slice(-120, null) : jumps
             });
         }
@@ -187,6 +199,11 @@ class Recorder {
                 speed = info.currentSpeed as Float;
                 if (state == ST_REC && speed > maxSpeed && speed < 40.0) { maxSpeed = speed; }
             }
+            hr = (info != null && info.currentHeartRate != null) ? info.currentHeartRate as Number : 0;
+            if (state == ST_REC) {
+                _spT.add(System.getTimer()); _spV.add(speed);
+                if (_spT.size() > 20) { _spT = _spT.slice(1, null); _spV = _spV.slice(1, null); }
+            }
             _detector.speedOk = !gpsOk || speed > 2.0;
             // la marca de salto en el gráfico dura ~3 s
             if (tick - lastJumpTick == 12) { setF(_fJumpRec, 0.0); }
@@ -194,13 +211,31 @@ class Recorder {
         }
     }
 
-    function onJump(h as Float, air as Float, fromBaro as Boolean) as Void {
+    function onJump(h as Float, air as Float, fromBaro as Boolean, take as Number, land as Number) as Void {
         if (state != ST_REC) { return; }
+        h = h * Cfg.cal() / 100.0;
+        // Velocidad GPS al despegar y distancia = velocidad media en el aire x tiempo
+        var vTake = 0.0, vSum = 0.0, vN = 0, best = 100000;
+        for (var i = 0; i < _spT.size(); i++) {
+            var dtk = (_spT[i] - take).abs();
+            if (dtk < best) { best = dtk; vTake = _spV[i]; }
+            if (_spT[i] >= take && _spT[i] <= land + 500) { vSum += _spV[i]; vN++; }
+        }
+        var vAir = vN > 0 ? vSum / vN : vTake;
+        var dist = (vAir * air).toNumber();
+
         lastH = h; lastAir = air; lastFromBaro = fromBaro;
-        lastJumpTick = tick;
-        jumps.add([(h * 10).toNumber(), (air * 10).toNumber()]);
+        lastDist = dist; lastTakeoff = vTake;
+        jumps.add([(h * 10).toNumber(), (air * 10).toNumber(), dist, (vTake * 10).toNumber()]);
         if (h > maxH) { maxH = h; }
         if (air > maxAir) { maxAir = air; }
+        if (dist > maxDist) { maxDist = dist; }
+        var recH = Cfg.setPb(kind, "h", (h * 10).toNumber());
+        var recA = Cfg.setPb(kind, "a", (air * 10).toNumber());
+        var recD = Cfg.setPb(kind, "d", dist);
+        lastRecord = recH || recA || recD;
+        lastAlert = h >= Cfg.minH() || lastRecord;
+        if (lastAlert) { lastJumpTick = tick; }
 
         setF(_fJumpRec, h);
         setF(_fJumpLap, h); setF(_fAirLap, air);
@@ -209,16 +244,24 @@ class Recorder {
         (_session as ActivityRecording.Session).addLap();
         setF(_fJumpLap, 0.0); setF(_fAirLap, 0.0);
 
-        if (Attention has :vibrate) {
-            Attention.vibrate([new Attention.VibeProfile(100, 400)]);
+        if (!lastAlert) { WatchUi.requestUpdate(); return; }
+        if (Cfg.vibe() && Attention has :vibrate) {
+            Attention.vibrate(lastRecord
+                ? [new Attention.VibeProfile(100, 300), new Attention.VibeProfile(0, 150), new Attention.VibeProfile(100, 600)]
+                : [new Attention.VibeProfile(100, 400)]);
         }
-        beep(Attention.TONE_SUCCESS);
+        beep(lastRecord ? Attention.TONE_ALERT_HI : Attention.TONE_SUCCESS);
         WatchUi.requestUpdate();
     }
 
     function timerSec() as Number {
         var i = Activity.getActivityInfo();
         return (i != null && i.timerTime != null) ? (i.timerTime as Number) / 1000 : 0;
+    }
+
+    function maxHr() as Number {
+        var i = Activity.getActivityInfo();
+        return (i != null && i.maxHeartRate != null) ? i.maxHeartRate as Number : 0;
     }
 
     function avgSpeed() as Float {

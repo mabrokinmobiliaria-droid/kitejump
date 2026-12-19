@@ -19,6 +19,7 @@ class KiteJumpApp extends Application.AppBase {
         m.addItem(new WatchUi.MenuItem("Wingfoil", "Registrar saltos", :wing, {}));
         m.addItem(new WatchUi.MenuItem("Viento", "Spots", :wind, {}));
         m.addItem(new WatchUi.MenuItem("Historial", "Sesiones", :history, {}));
+        m.addItem(new WatchUi.MenuItem("Ajustes", "Avisos, unidades, récords", :settings, {}));
         return [m, new MainMenuDelegate()];
     }
 }
@@ -30,11 +31,14 @@ class MainMenuDelegate extends WatchUi.Menu2InputDelegate {
         var id = item.getId();
         if (id == :kite || id == :wing) {
             var r = new Recorder(id == :kite ? KIND_KITE : KIND_WING);
-            WatchUi.pushView(new RecordView(r), new RecordDelegate(r), WatchUi.SLIDE_LEFT);
+            var v = new RecordView(r);
+            WatchUi.pushView(v, new RecordDelegate(r, v), WatchUi.SLIDE_LEFT);
         } else if (id == :wind) {
             WatchUi.pushView(Wind.regionMenu(), new RegionDelegate(), WatchUi.SLIDE_LEFT);
         } else if (id == :history) {
             WatchUi.pushView(History.buildMenu(), new HistoryDelegate(), WatchUi.SLIDE_LEFT);
+        } else if (id == :settings) {
+            WatchUi.pushView(Cfg.buildMenu(), new SettingsDelegate(), WatchUi.SLIDE_LEFT);
         }
     }
 }
