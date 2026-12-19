@@ -25,11 +25,15 @@ class RecordView extends WatchUi.View {
         var CV = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         var accent = r.kind == KIND_KITE ? Graphics.COLOR_BLUE : Graphics.COLOR_GREEN;
 
-        // Cabecera: deporte + estado GPS
-        dc.setColor(accent, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.07, Graphics.FONT_XTINY, r.sportName().toUpper(), C);
-        dc.setColor(r.gpsOk ? Graphics.COLOR_GREEN : Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(cx + w * 0.22, h * 0.11, 5);
+        // Cabecera: deporte + estado GPS (no en las pantallas de mapa/estadísticas)
+        var ended = r.state == ST_SAVED || r.state == ST_DISCARDED;
+        var overlay = r.state == ST_REC && r.tick - r.lastJumpTick < 20;
+        if (!(ended && page > 0) && !(!ended && page == 3 && !overlay)) {
+            dc.setColor(accent, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, h * 0.07, Graphics.FONT_XTINY, r.sportName().toUpper(), C);
+            dc.setColor(r.gpsOk ? Graphics.COLOR_GREEN : Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(cx + w * 0.22, h * 0.11, 5);
+        }
 
         if (r.state == ST_SAVED || r.state == ST_DISCARDED) {
             var sv = r.saved;
@@ -64,7 +68,7 @@ class RecordView extends WatchUi.View {
         if (page == 3) {
             Draw.map(dc, r.track.pts, r.jumps, accent, true);
             dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, h * 0.17, Graphics.FONT_XTINY,
+            dc.drawText(cx, h * 0.15, Graphics.FONT_XTINY,
                 (r.distanceM() / 1000.0).format("%.2f") + " km · " + Fmt.spd(r.speed) + " " + Fmt.unitShort(), CV);
             return;
         }
@@ -157,7 +161,7 @@ class RecordView extends WatchUi.View {
             dc.drawText(cx, h * 0.70, Graphics.FONT_XTINY, "Vel máx " + Fmt.spd(r.maxSpeed) + " " + Fmt.unitShort(), CV);
         }
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.85, Graphics.FONT_XTINY, saved ? "DOWN: mapa · BACK: salir" : "BACK: salir", CV);
+        dc.drawText(cx, h * 0.85, Graphics.FONT_XTINY, saved ? "DOWN: mapa" : "BACK: salir", CV);
     }
 }
 

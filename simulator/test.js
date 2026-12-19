@@ -29,5 +29,17 @@ for (const [name, k, plan] of [['KITE', 0.5, kite], ['WING', 0.8, wing]]) {
     console.log(name, 'seed', seed, '|', lines.join(' | '), '| falsos:', fp.length);
   }
 }
+// --- Bordos: 4 bordos de ~90 s a 9 m/s con trasluchadas y una parada ---
+const { Track } = require('./detector.js');
+const tr = new Track(); let lat = 35.283, lon = -2.937, head = 40;
+const legs = [[90, 40], [85, 220], [3, 220, 0], [95, 40], [70, 220]];
+for (const [secs, hd, v = 9] of legs) for (let s = 0; s < secs; s++) {
+  head = hd; const x = v * Math.sin(head * Math.PI / 180), y = v * Math.cos(head * Math.PI / 180);
+  lat += y / 110540; lon += x / (111320 * Math.cos(lat * Math.PI / 180)); tr.add(lat, lon, v, head);
+}
+tr.endRun();
+const runsOk = tr.runs === 4 && Math.abs(tr.longestRun - 95 * 9) < 30;
+console.log('BORDOS', tr.runs, 'más largo', tr.longestRun, 'm en', tr.longestRunSec, 's · lejos', tr.maxFromStart, 'm · puntos', tr.pts.length / 2, runsOk ? 'OK' : 'MAL');
+if (!runsOk) ok = false;
 console.log(ok ? 'OK' : 'FALLOS');
 process.exit(ok ? 0 : 1);

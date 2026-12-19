@@ -15,10 +15,10 @@ class Track {
     var curX as Number = 0;
     var curY as Number = 0;
     var started as Boolean = false;
-    var lat0 as Float = 0.0;
-    var lon0 as Float = 0.0;
-    var latEnd as Float = 0.0;
-    var lonEnd as Float = 0.0;
+    var lat0 as Double = 0.0d;
+    var lon0 as Double = 0.0d;
+    var latEnd as Double = 0.0d;
+    var lonEnd as Double = 0.0d;
     var maxFromStart as Number = 0;  // m
 
     var runs as Number = 0;
@@ -38,7 +38,7 @@ class Track {
     function initialize() {}
 
     // Llamar 1 vez por segundo con posición (grados), velocidad (m/s) y rumbo (grados)
-    function add(lat as Float, lon as Float, speed as Float, head as Float) as Void {
+    function add(lat as Double, lon as Double, speed as Float, head as Float) as Void {
         if (!started) {
             started = true;
             lat0 = lat; lon0 = lon;
@@ -47,7 +47,8 @@ class Track {
         latEnd = lat; lonEnd = lon;
         curX = ((lon - lon0) * _cosLat * 111320.0).toNumber();
         curY = ((lat - lat0) * 110540.0).toNumber();
-        var d = Math.sqrt(curX * curX + curY * curY).toNumber();
+        var fx = curX.toFloat(), fy = curY.toFloat();
+        var d = Math.sqrt(fx * fx + fy * fy).toNumber();
         if (d > maxFromStart) { maxFromStart = d; }
 
         if (_n % _step == 0) {

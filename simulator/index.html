@@ -88,6 +88,7 @@ pre,.scroll{overflow-x:auto}
     <button class="a" id="crash">Caída al agua</button>
     <button class="a" id="beach">Parado en la playa</button>
     <button class="a" id="auto">Sesión automática</button>
+    <button class="a" id="fast">Tiempo ×10</button>
   </div>
   <canvas id="chart" aria-label="Gráfica de sensores, últimos 15 segundos"></canvas>
   <div class="leg"><b style="background:#ff5a1f"></b>acelerómetro (g) &nbsp; <b style="background:#0ea5b7"></b>altura real (m) &nbsp; <b style="background:#7c3aed"></b>barómetro medido (m)</div>
@@ -194,16 +195,26 @@ class Recorder{
     this.gpsAt=nowS()+2.5;this.gpsOk=false;this.spT=[];this.spV=[];
     this.det=new JumpDetector(kind===KIND_KITE?0.5:0.8,(h,a,b,tk,ld)=>this.onJump(h,a,b,tk,ld));
     this.det.sampleMs=40;this.start0=Math.floor(Date.now()/1000);
+    // GPS simulado: sale desde la orilla del Hipódromo (Melilla) y navega en bordos
+    this.track=new Track();this.saved=null;
+    this.lat=35.2818;this.lon=-2.9352;this.head=60;this.leg=50;
   }
   name(){return this.kind===KIND_KITE?'Kitesurf':'Wingfoil'}
   start(){if(this.state===ST.REC)return;this.det.reset();this.state=ST.REC;buzz(80)}
   pause(){if(this.state!==ST.REC)return;this.state=ST.PAUSED;buzz(80)}
   avg(){return this.n?this.sum/this.n:0}
+  summary(){
+    const t=this.track;
+    return {k:this.kind,t:this.start0,d:this.timer,n:this.jumps.length,mh:Math.round(this.maxH*10),ma:Math.round(this.maxAir*10),
+      vm:Math.round(this.maxSpeed*10),va:Math.round(this.avg()*10),km:Math.round(this.dist/100),dx:this.maxDist,hr:this.maxHr,j:this.jumps.slice(-120),
+      tr:t.compact(200),rn:t.runs,rl:t.longestRun,rs:t.longestRunSec,mf:t.maxFromStart,
+      sn:t.started?place(t.lat0,t.lon0):'--',en:t.started?place(t.latEnd,t.lonEnd):'--'};
+  }
   save(){
     this.pause();Cfg.setPb(this.kind,'v',Math.round(this.maxSpeed*10));
+    this.track.endRun();this.saved=this.summary();
     const idx=store.get('idx',[]),key='s'+Date.now();
-    store.set(key,{k:this.kind,t:this.start0,d:this.timer,n:this.jumps.length,mh:Math.round(this.maxH*10),ma:Math.round(this.maxAir*10),
-      vm:Math.round(this.maxSpeed*10),va:Math.round(this.avg()*10),km:Math.round(this.dist/100),dx:this.maxDist,hr:this.maxHr,j:this.jumps.slice(-120)});
+    store.set(key,this.saved);
     idx.push(key);while(idx.length>40){try{localStorage.removeItem('kj-sim-'+idx.shift())}catch(e){idx.shift()}}
     store.set('idx',idx);this.state=ST.SAVED;rec=null;
   }
@@ -213,15 +224,25 @@ class Recorder{
   baro(tms,pa){if(this.state===ST.REC)this.det.addPressure(tms,pa)}
   second(tms){
     this.gpsOk=nowS()>this.gpsAt;
-    this.speed=this.gpsOk?(beach?0:speedKn/1.94384*(0.95+0.1*Math.random())):0;
+    const ev=sea.current(nowS());
+    this.speed=this.gpsOk?(beach?0:ev&&ev.type==='crash'?0.3:speedKn/1.94384*(0.95+0.1*Math.random())):0;
     this.hr=this.state===ST.REC?Math.round(118+speedKn*1.2+12*Math.random()):0;
     if(this.state===ST.REC){
       this.timer++;this.maxHr=Math.max(this.maxHr,this.hr);
       if(this.speed>this.maxSpeed)this.maxSpeed=this.speed;
       this.sum+=this.speed;this.n++;this.dist+=this.speed;
       this.spT.push(tms);this.spV.push(this.speed);if(this.spT.length>20){this.spT.shift();this.spV.shift()}
+      if(this.gpsOk)this.move();
     }
     this.det.speedOk=!this.gpsOk||this.speed>2;
+  }
+  // Mueve la posición simulada 1 s: bordos de 45-95 s con trasluchada
+  move(){
+    if(this.speed>2.5&&--this.leg<=0){this.head=(this.head+180+(Math.random()*40-20)+360)%360;this.leg=45+Math.random()*50}
+    this.head=(this.head+(Math.random()*6-3)+360)%360;
+    const a=this.head*Math.PI/180;
+    this.lat+=this.speed*Math.cos(a)/110540;this.lon+=this.speed*Math.sin(a)/(111320*Math.cos(this.lat*Math.PI/180));
+    this.track.add(this.lat,this.lon,this.speed,this.head);
   }
   onJump(h,air,fromBaro,take,land){
     if(this.state!==ST.REC)return;
@@ -230,7 +251,7 @@ class Recorder{
     this.spT.forEach((t,i)=>{const d=Math.abs(t-take);if(d<best){best=d;vTake=this.spV[i]}if(t>=take&&t<=land+500){vs+=this.spV[i];vn++}});
     const dist=Math.round((vn?vs/vn:vTake)*air);
     Object.assign(this,{lastH:h,lastAir:air,lastDist:dist,lastTake:vTake});
-    this.jumps.push([Math.round(h*10),Math.round(air*10),dist,Math.round(vTake*10)]);
+    this.jumps.push([Math.round(h*10),Math.round(air*10),dist,Math.round(vTake*10),this.track.curX,this.track.curY]);
     this.maxH=Math.max(this.maxH,h);this.maxAir=Math.max(this.maxAir,air);this.maxDist=Math.max(this.maxDist,dist);
     const rh=Cfg.setPb(this.kind,'h',Math.round(h*10)),ra=Cfg.setPb(this.kind,'a',Math.round(air*10)),rd=Cfg.setPb(this.kind,'d',dist);
     this.lastRecord=rh||ra||rd;this.lastAlert=h>=Cfg.minH()||this.lastRecord;
@@ -246,16 +267,22 @@ function buzz(n){const w=document.querySelector('.watch');w.animate([{transform:
 // ---------- Vista de sesión (copia de RecordView.mc) ----------
 class RecordView{
   constructor(r){this.r=r;this.page=0}
+  pages(){return this.r.state===ST.SAVED?3:this.r.state===ST.DISC?1:4}
   draw(){
     const r=this.r,acc=r.kind===KIND_KITE?C.BLUE:C.GREEN;
-    text(CX,26,F.XTINY,r.name().toUpperCase(),acc);
-    ctx.fillStyle=r.gpsOk?C.GREEN:C.RED;ctx.beginPath();ctx.arc(CX+57,29,5,0,7);ctx.fill();
+    const ended=r.state===ST.SAVED||r.state===ST.DISC,overlay=r.state===ST.REC&&r.tick-r.lastJumpTick<20;
+    if(!(ended&&this.page>0)&&!(!ended&&this.page===3&&!overlay)){
+      text(CX,26,F.XTINY,r.name().toUpperCase(),acc);
+      ctx.fillStyle=r.gpsOk?C.GREEN:C.RED;ctx.beginPath();ctx.arc(CX+57,29,5,0,7);ctx.fill();
+    }
     if(r.state===ST.SAVED||r.state===ST.DISC){
+      if(this.page===1&&r.saved)return drawMap(r.saved.tr,r.saved.j,acc,false);
+      if(this.page===2&&r.saved)return drawStats(r.saved);
       const s=r.state===ST.SAVED;
       text(CX,65,F.MEDIUM,s?'Guardada':'Descartada',s?C.GREEN:C.RED);
       if(s){text(CX,117,F.SMALL,r.jumps.length+' saltos',C.WHITE);text(CX,151,F.SMALL,'Máx '+r.maxH.toFixed(1)+' m',C.YELLOW);
         text(CX,182,F.XTINY,'Vel máx '+Fmt.spd(r.maxSpeed)+' '+Fmt.us(),C.LT)}
-      text(CX,221,F.XTINY,'BACK: salir',C.LT);return;
+      text(CX,221,F.XTINY,s?'DOWN: mapa':'BACK: salir',C.LT);return;
     }
     if(r.state===ST.REC&&r.tick-r.lastJumpTick<20){
       if(r.lastRecord)text(CX,52,F.TINY,'RECORD!',C.RED,'center',true);
@@ -266,6 +293,8 @@ class RecordView{
     }
     if(this.page===1)return this.jumpsPage();
     if(this.page===2)return this.statsPage();
+    if(this.page===3){drawMap(r.track.pts,r.jumps,acc,true);
+      text(CX,39,F.XTINY,(r.dist/1000).toFixed(2)+' km · '+Fmt.spd(r.speed)+' '+Fmt.us(),C.WHITE);return}
     text(CX-52,88,F.NUM_HOT,String(r.jumps.length),C.WHITE,'center',true);
     text(CX+52,88,F.NUM_HOT,Fmt.spd(r.speed),C.WHITE,'center',true);
     text(CX-52,127,F.XTINY,'saltos',C.LT);text(CX+52,127,F.XTINY,Fmt.unit(),C.LT);
@@ -289,8 +318,9 @@ class RecordView{
   }
   key(k){
     const r=this.r;
-    if(k==='down'){this.page=(this.page+1)%3}
-    else if(k==='up'){this.page=(this.page+2)%3}
+    const np=this.pages();
+    if(k==='down'){this.page=(this.page+1)%np}
+    else if(k==='up'){this.page=(this.page+np-1)%np}
     else if(k==='start'){
       if(r.state===ST.READY)r.start();
       else if(r.state===ST.REC){r.pause();this.stopMenu()}
@@ -307,10 +337,45 @@ class RecordView{
     const r=this.r;
     push(new Menu('Sesión',[{label:'Reanudar',id:'res'},{label:'Guardar',sub:r.jumps.length+' saltos',id:'save'},{label:'Descartar',id:'disc'}],(it)=>{
       if(it.id==='res'){r.start();pop()}
-      else if(it.id==='save'){r.save();pop()}
+      else if(it.id==='save'){r.save();this.page=0;pop()}
       else swap(new Menu('¿Descartar sesión?',[{label:'No',id:'no'},{label:'Sí',id:'si'}],(c)=>{if(c.id==='si')r.discard();pop()}));
     }));
   }
+}
+
+// ---------- Mapa y estadísticas (copia de Draw.mc) ----------
+const SCALES=[20,50,100,200,500,1000,2000,5000,10000];
+function drawMap(pts,jumps,color,live){
+  const n=pts.length/2;
+  if(n<2){text(CX,130,F.SMALL,live?'Esperando GPS...':'Sin recorrido',C.LT);return}
+  let minX=pts[0],maxX=pts[0],minY=pts[1],maxY=pts[1];
+  for(let i=1;i<n;i++){const x=pts[2*i],y=pts[2*i+1];minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y)}
+  const span=Math.max(maxX-minX,maxY-minY,60),r=W*0.36,k=2*r/span,mx=(minX+maxX)/2,my=(minY+maxY)/2,cy=H*0.52;
+  const P=(x,y)=>[CX+(x-mx)*k,cy-(y-my)*k];
+  ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();
+  for(let i=0;i<n;i++){const [x,y]=P(pts[2*i],pts[2*i+1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.stroke();ctx.lineWidth=1;
+  ctx.fillStyle=C.YELLOW;(jumps||[]).forEach(j=>{if(j.length>=6){const [x,y]=P(j[4],j[5]);ctx.beginPath();ctx.arc(x,y,3,0,7);ctx.fill()}});
+  const dot=(x,y,rr,c)=>{ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,rr,0,7);ctx.fill()};
+  dot(...P(pts[0],pts[1]),5,C.GREEN);
+  const end=P(pts[2*n-2],pts[2*n-1]);
+  if(live){dot(...end,6,C.WHITE);dot(...end,3,C.BLACK)}else dot(...end,5,C.RED);
+  text(CX,H*0.06,F.XTINY,'N',C.LT);
+  let bar=SCALES[0];SCALES.forEach(v=>{if(v<=span/3)bar=v});
+  const bl=bar*k,by=H*0.92;ctx.strokeStyle=C.LT;ctx.beginPath();
+  ctx.moveTo(CX-bl/2,by-4);ctx.lineTo(CX-bl/2,by);ctx.lineTo(CX+bl/2,by);ctx.lineTo(CX+bl/2,by-4);ctx.stroke();
+  text(CX,by-12,F.XTINY,bar>=1000?(bar/1000)+' km':bar+' m',C.LT);
+}
+function drawStats(s){
+  const rl=s.rl||0,rs=s.rs||0;
+  const rows=[['Distancia',(s.km/10).toFixed(1)+' km'],['Tiempo',Fmt.dur(s.d)],['Bordos',String(s.rn||0)],
+    ['Bordo + largo',rl>=1000?(rl/1000).toFixed(2)+' km':rl+' m'],['en',rs<=0?'--':rs<60?rs+' s':Fmt.dur(rs)],['Lejos salida',(s.mf||0)+' m']];
+  rows.forEach((row,i)=>{const y=H*(0.15+0.115*i);text(CX-6,y,F.XTINY,row[0],C.LT,'right');text(CX+6,y,F.TINY,row[1],C.WHITE,'left')});
+  text(CX,H*0.85,F.XTINY,(s.sn||'--')+' > '+(s.en||'--'),C.GREEN);
+}
+function place(lat,lon){
+  let best=3000,name=null;
+  WIND.forEach(sp=>{const d=Math.hypot((sp.lat-lat)*110540,(sp.lon-lon)*111320*Math.cos(lat*Math.PI/180));if(d<best){best=d;name=sp.name}});
+  return name??`${Math.abs(lat).toFixed(3)}${lat>=0?'N':'S'} ${Math.abs(lon).toFixed(3)}${lon>=0?'E':'O'}`;
 }
 
 // ---------- Historial ----------
@@ -322,11 +387,13 @@ function historyMenu(){
   return new Menu('Historial',items,(it)=>{if(it.id)push(new SessionView(it.id))});
 }
 class SessionView{
-  constructor(key){this.skey=key}
+  constructor(key){this.skey=key;this.page=0}
   draw(){
     const s=store.get(this.skey,null);
     if(!s){text(CX,130,F.SMALL,'Sesión borrada',C.LT);return}
     const kite=s.k===KIND_KITE;
+    if(this.page===1)return drawMap(s.tr||[],s.j,kite?C.BLUE:C.GREEN,false);
+    if(this.page===2)return drawStats(s);
     text(CX,30,F.XTINY,(kite?'KITE ':'WING ')+Fmt.date(s.t),kite?C.BLUE:C.GREEN);
     text(CX-52,78,F.NUM_MED,String(s.n),C.WHITE,'center',true);text(CX+52,78,F.NUM_MED,Fmt.dm(s.mh),C.YELLOW,'center',true);
     text(CX-52,112,F.XTINY,'saltos',C.LT);text(CX+52,112,F.XTINY,'máx m',C.LT);
@@ -335,10 +402,11 @@ class SessionView{
     const top=s.j.map(j=>j[0]).sort((a,b)=>b-a).slice(0,3).map(Fmt.dm).join('  ');
     text(CX,195,F.XTINY,(s.km/10).toFixed(1)+' km'+(top?'  ·  Top '+top:''),C.LT);
     text(CX,218,F.XTINY,'Largo '+s.dx+' m'+(s.hr?'  ·  FC '+s.hr:''),C.LT);
-    text(CX,240,F.XTINY,'MENU: borrar',C.DK);
+    text(CX,240,F.XTINY,'DOWN: mapa',C.DK);
   }
   key(k){
     if(k==='back')return pop();
+    if(k==='down'||k==='up'){this.page=(this.page+(k==='down'?1:2))%3;return draw()}
     if(k==='menu')push(new Menu('¿Borrar sesión?',[{label:'No',id:'no'},{label:'Sí',id:'si'}],(c)=>{
       if(c.id==='si'){try{localStorage.removeItem('kj-sim-'+this.skey)}catch(e){}store.set('idx',store.get('idx',[]).filter(x=>x!==this.skey))}pop()}));
   }
@@ -473,9 +541,10 @@ function missed(){
 }
 
 // ---------- Bucle de sensores (25 Hz, como el reloj) ----------
-const realStart=performance.now();
+let lastFrame=performance.now(),target=0,mul=1;
+$('fast').addEventListener('click',()=>{mul=mul===1?10:1;$('fast').classList.toggle('p',mul>1);$('fast').textContent=mul>1?'Tiempo normal':'Tiempo ×10'});
 function loop(){
-  const target=performance.now()-realStart;
+  const nowF=performance.now();target+=Math.min(nowF-lastFrame,250)*mul;lastFrame=nowF;
   while(simMs<target){
     simMs+=40;const t=simMs/1000;
     const g=sea.accelAt(t);

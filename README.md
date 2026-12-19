@@ -8,7 +8,8 @@ Open source (MIT) · registro 100 % offline · sin cuentas · sin redes sociales
 | 📈 | Cada salto: **altura**, **tiempo en el aire**, **distancia** y **velocidad de despegue** |
 | 🏆 | **Récords** personales por deporte, con aviso "RECORD!" y vibración especial |
 | ⚡ | **Velocidad** actual, máxima y media (nudos o km/h), distancia y pulso |
-| 📺 | 3 pantallas en sesión (UP/DOWN): principal · últimos 5 saltos · datos |
+| 📺 | 4 pantallas en sesión (UP/DOWN): principal · últimos 5 saltos · datos · **mapa en directo** |
+| 🗺️ | Al guardar: **mapa** (salida 🟢, llegada 🔴, saltos 🟡) + **estadísticas**: km, bordos, bordo más largo, distancia máx. a la salida, spot de salida → llegada |
 | 📚 | **Historial** en el reloj (40 sesiones) con top 3 saltos |
 | ⚙️ | **Ajustes**: altura mínima de aviso, vibración, unidades, calibración de altura |
 | 💨 | **Viento** en 12 spots de Melilla, Málaga, Granada y Cádiz (Open-Meteo) |
@@ -41,6 +42,8 @@ Open source (MIT) · registro 100 % offline · sin cuentas · sin redes sociales
 | UP / DOWN | Cambiar de pantalla | Moverse |
 | BACK | Bloqueado mientras grabas | Volver |
 | MENU (mantener UP) | — | Borrar sesión (en historial) |
+
+En el historial y al guardar: **DOWN** = resumen → mapa → estadísticas.
 
 ## 🧠 Cómo mide el salto
 ```

@@ -71,15 +71,17 @@ class HistoryDelegate extends WatchUi.Menu2InputDelegate {
         if (!(id instanceof String)) { return; }
         var s = History.load(id as String);
         if (s != null) {
-            WatchUi.pushView(new SessionView(id as String, s), new SessionDelegate(id as String), WatchUi.SLIDE_LEFT);
+            var v = new SessionView(id as String, s);
+            WatchUi.pushView(v, new SessionDelegate(id as String, v), WatchUi.SLIDE_LEFT);
         }
     }
 }
 
-// Resumen de una sesión guardada
+// Sesión guardada: 0 resumen · 1 mapa · 2 estadísticas (UP/DOWN)
 class SessionView extends WatchUi.View {
     private var _s as Dictionary;
     private var _key as String;
+    var page as Number = 0;
 
     function initialize(key as String, s as Dictionary) {
         View.initialize();
@@ -97,6 +99,13 @@ class SessionView extends WatchUi.View {
             return;
         }
         var kite = _s["k"] == KIND_KITE;
+        if (page == 1) {
+            var tr = _s["tr"];
+            Draw.map(dc, tr != null ? tr as Array<Number> : [] as Array<Number>, _s["j"] as Array?,
+                kite ? Graphics.COLOR_BLUE : Graphics.COLOR_GREEN, false);
+            return;
+        }
+        if (page == 2) { Draw.stats(dc, _s); return; }
         dc.setColor(kite ? Graphics.COLOR_BLUE : Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, h * 0.10, Graphics.FONT_XTINY,
             (kite ? "KITE " : "WING ") + History.dateLabel(_s["t"] as Number), Graphics.TEXT_JUSTIFY_CENTER);
@@ -139,13 +148,17 @@ class SessionView extends WatchUi.View {
         dc.drawText(cx, h * 0.83, Graphics.FONT_XTINY,
             "Largo " + dx + " m" + (hr > 0 ? "  ·  FC " + hr : ""), Graphics.TEXT_JUSTIFY_CENTER);
         dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.92, Graphics.FONT_XTINY, "MENU: borrar", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, h * 0.92, Graphics.FONT_XTINY, "DOWN: mapa", Graphics.TEXT_JUSTIFY_CENTER);
     }
 }
 
 class SessionDelegate extends WatchUi.BehaviorDelegate {
     private var _key as String;
-    function initialize(key as String) { BehaviorDelegate.initialize(); _key = key; }
+    private var _v as SessionView;
+    function initialize(key as String, v as SessionView) { BehaviorDelegate.initialize(); _key = key; _v = v; }
+
+    function onNextPage() as Boolean { _v.page = (_v.page + 1) % 3; WatchUi.requestUpdate(); return true; }
+    function onPreviousPage() as Boolean { _v.page = (_v.page + 2) % 3; WatchUi.requestUpdate(); return true; }
 
     function onMenu() as Boolean {
         WatchUi.pushView(new WatchUi.Confirmation("¿Borrar sesión?"),

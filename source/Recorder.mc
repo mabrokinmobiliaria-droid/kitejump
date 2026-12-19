@@ -169,8 +169,8 @@ class Recorder {
                 "rl" => t.longestRun,
                 "rs" => t.longestRunSec,
                 "mf" => t.maxFromStart,
-                "sn" => t.started ? Draw.place(t.lat0, t.lon0) : "--",
-                "en" => t.started ? Draw.place(t.latEnd, t.lonEnd) : "--"
+                "sn" => t.started ? Draw.place(t.lat0.toFloat(), t.lon0.toFloat()) : "--",
+                "en" => t.started ? Draw.place(t.latEnd.toFloat(), t.lonEnd.toFloat()) : "--"
         };
     }
 
@@ -226,7 +226,7 @@ class Recorder {
                 var ll = (pi.position as Position.Location).toDegrees();
                 var hd = pi.heading != null ? Math.toDegrees(pi.heading as Float).toFloat() : 0.0;
                 if (hd < 0) { hd += 360.0; }
-                track.add(ll[0].toFloat(), ll[1].toFloat(), speed, hd);
+                track.add(ll[0], ll[1], speed, hd);
             }
             if (state == ST_REC) {
                 _spT.add(System.getTimer()); _spV.add(speed);

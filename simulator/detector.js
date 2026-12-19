@@ -132,4 +132,61 @@ class SeaSim {
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { JumpDetector, SeaSim };
+
+// Copia de source/Track.mc: recorrido (m respecto a la salida) y bordos.
+class Track {
+  constructor() {
+    this.MAX_PTS = 400; this.RUN_MIN_MS = 2.5; this.TURN_DEG = 100; this.TURN_SEC = 3; this.STOP_SEC = 4; this.RUN_MIN_M = 50;
+    this.pts = []; this.curX = 0; this.curY = 0; this.started = false; this.lat0 = 0; this.lon0 = 0; this.latEnd = 0; this.lonEnd = 0;
+    this.maxFromStart = 0; this.runs = 0; this.longestRun = 0; this.longestRunSec = 0; this.runDist = 0; this.runSec = 0;
+    this.cosLat = 1; this.step = 2; this.n = 0; this.inRun = false; this.runHead = 0; this.turn = 0; this.slow = 0;
+  }
+  add(lat, lon, speed, head) {
+    if (!this.started) { this.started = true; this.lat0 = lat; this.lon0 = lon; this.cosLat = Math.cos(lat * Math.PI / 180); }
+    this.latEnd = lat; this.lonEnd = lon;
+    this.curX = Math.trunc((lon - this.lon0) * this.cosLat * 111320);
+    this.curY = Math.trunc((lat - this.lat0) * 110540);
+    const d = Math.trunc(Math.hypot(this.curX, this.curY));
+    if (d > this.maxFromStart) this.maxFromStart = d;
+    if (this.n % this.step === 0) {
+      this.pts.push(this.curX, this.curY);
+      if (this.pts.length >= this.MAX_PTS * 2) {
+        const out = []; for (let i = 0; i < this.pts.length; i += 4) out.push(this.pts[i], this.pts[i + 1]);
+        this.pts = out; this.step *= 2;
+      }
+    }
+    this.n++;
+    this.updateRuns(speed, head);
+  }
+  updateRuns(speed, head) {
+    if (speed >= this.RUN_MIN_MS) {
+      this.slow = 0;
+      if (!this.inRun) this.startRun(head);
+      const diff = this.angle(head - this.runHead);
+      if (Math.abs(diff) > this.TURN_DEG) {
+        this.turn++;
+        if (this.turn >= this.TURN_SEC) { this.endRun(); this.startRun(head); }
+      } else { this.turn = 0; this.runHead = this.norm(this.runHead + diff * 0.1); }
+      this.runDist += speed; this.runSec++;
+    } else if (this.inRun) { this.slow++; if (this.slow >= this.STOP_SEC) this.endRun(); }
+  }
+  startRun(head) { this.inRun = true; this.runHead = head; this.turn = 0; this.runDist = 0; this.runSec = 0; }
+  endRun() {
+    if (!this.inRun) return;
+    this.inRun = false;
+    const m = Math.trunc(this.runDist);
+    if (m >= this.RUN_MIN_M) { this.runs++; if (m > this.longestRun) { this.longestRun = m; this.longestRunSec = this.runSec; } }
+    this.runDist = 0; this.runSec = 0;
+  }
+  compact(n) {
+    const total = this.pts.length / 2;
+    if (total <= n) return this.pts.slice();
+    const out = [];
+    for (let i = 0; i < n; i++) { const k = Math.trunc(i * (total - 1) / (n - 1)) * 2; out.push(this.pts[k], this.pts[k + 1]); }
+    return out;
+  }
+  angle(a) { while (a > 180) a -= 360; while (a < -180) a += 360; return a; }
+  norm(a) { while (a >= 360) a -= 360; while (a < 0) a += 360; return a; }
+}
+
+if (typeof module !== 'undefined') module.exports = { JumpDetector, SeaSim, Track };

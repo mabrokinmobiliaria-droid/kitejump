@@ -60,7 +60,7 @@ module Draw {
 
         // Norte y escala
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.07, Graphics.FONT_XTINY, "N", CV);
+        dc.drawText(cx, h * 0.06, Graphics.FONT_XTINY, "N", CV);
         var bar = SCALES[0];
         for (var i = 0; i < SCALES.size(); i++) { if (SCALES[i] <= span / 3) { bar = SCALES[i]; } }
         var bl = bar * k;
@@ -87,7 +87,7 @@ module Draw {
             ["Lejos salida", (s["mf"] != null ? s["mf"] : 0) + " m"]
         ];
         for (var i = 0; i < rows.size(); i++) {
-            var y = h * (0.20 + 0.115 * i);
+            var y = h * (0.15 + 0.115 * i);
             dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
             dc.drawText(cx - 6, y, Graphics.FONT_XTINY, rows[i][0], Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
             dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
@@ -95,7 +95,7 @@ module Draw {
         }
         // Salida -> llegada
         dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.89, Graphics.FONT_XTINY,
+        dc.drawText(cx, h * 0.85, Graphics.FONT_XTINY,
             (s["sn"] != null ? s["sn"] : "--") + " > " + (s["en"] != null ? s["en"] : "--"),
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
